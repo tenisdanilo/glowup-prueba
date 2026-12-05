@@ -29,7 +29,7 @@
 <template id="story-template"><section class="workcard"><h3>🎬 De una idea a un vídeo</h3><p>Convierte una idea en un guion narrado con escenas y descripciones visuales. Primera versión: solo planificación; no genera aún vídeo ni imágenes.</p>
 <label class="field-label" for="story-topic">¿Sobre qué quieres hacer tu vídeo?</label><textarea id="story-topic" maxlength="1800" placeholder="Ejemplo: Cómo era la vida cotidiana en la antigua Roma, con rigor histórico y narrativa envolvente."></textarea>
 <div class="story-options"><div><label class="field-label" for="story-format">Tipo de contenido</label><select id="story-format"><option value="documental">Documental</option><option value="historia">Historia narrada</option><option value="educativo">Vídeo educativo</option><option value="short">YouTube Short</option></select></div><div><label class="field-label" for="story-duration">Duración aproximada</label><select id="story-duration"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select></div><div><label class="field-label" for="story-tone">Estilo</label><select id="story-tone"><option value="cinematografico">Cinematográfico</option><option value="cercano">Cercano</option><option value="sereno">Sereno y reflexivo</option><option value="dinamico">Dinámico</option></select></div></div>
-<label class="field-label" for="story-mode">Modalidad de escritura</label><select id="story-mode" style="width:100%;padding:13px;border-radius:10px;border:1px solid #b9c4f530;background:#090e1c;color:white"><option value="riguroso">Documental riguroso</option><option value="creativo">Narración creativa</option></select><div class="actions"><button class="primary" id="story-submit">Crear plan de vídeo →</button><button class="ghost hidden" id="story-copy" type="button">Copiar resultado</button><button class="ghost hidden" id="story-download" type="button">Descargar .txt</button><button class="ghost hidden" id="story-expand" type="button">Ampliar guion (consume otra petición de IA)</button></div>
+<label class="field-label" for="story-mode">Modalidad de escritura</label><select id="story-mode" style="width:100%;padding:13px;border-radius:10px;border:1px solid #b9c4f530;background:#090e1c;color:white"><option value="riguroso">Documental riguroso</option><option value="creativo">Narración creativa</option></select><div class="actions"><button class="primary" id="story-submit">Crear plan de vídeo →</button><button class="ghost hidden" id="story-copy" type="button">Copiar resultado</button><button class="ghost hidden" id="story-download" type="button">Descargar .txt</button><button class="ghost hidden" id="story-expand" type="button">Ampliar guion (1 crédito)</button></div>
 <div id="story-improve-panel" class="hidden" style="margin-top:14px;padding:14px;border:1px solid #b9c4f533;border-radius:12px">
   <label class="field-label" for="story-improve-type">¿Qué quieres mejorar de este guion?</label>
   <select id="story-improve-type" style="width:100%;padding:12px;border-radius:10px;background:#090e1c;color:#fff;border:1px solid #b9c4f530">
@@ -38,13 +38,34 @@
     <option value="coherencia">Coherencia de personajes, fechas y detalles</option>
     <option value="visuales">Los prompts visuales</option>
   </select>
-  <div class="actions" style="margin-top:10px"><button class="ghost" id="story-improve" type="button">Mejorar guion (consume otra petición de IA)</button><button class="ghost hidden" id="story-restore" type="button">Recuperar guion anterior</button></div>
+  <div class="actions" style="margin-top:10px"><button class="ghost" id="story-improve" type="button">Mejorar guion (1 crédito)</button><button class="ghost hidden" id="story-restore" type="button">Recuperar guion anterior</button></div>
   <p class="muted" id="story-improve-status">La mejora es voluntaria. Conservaremos la versión anterior mientras permanezcas en esta página. Esta función no comprueba hechos con fuentes externas.</p>
 </div><div class="response" id="story-response" aria-live="polite" role="status"></div><p class="muted">El modo riguroso no consulta fuentes externas: revisa siempre los hechos antes de publicar. Si el guion queda corto, podrás optar por ampliarlo. La ampliación es voluntaria y consume una petición adicional a OpenAI.</p></section></template>
 <template id="text-template"><section class="workcard"><h3>✦ Asistente creativo</h3><p>Escribe una idea, una pregunta o una tarea.</p><label class="field-label" for="text-prompt">Tu mensaje</label><textarea id="text-prompt" placeholder="Por ejemplo: escribe un guion corto sobre el futuro de la creatividad..."></textarea><div class="actions"><button class="primary" id="text-submit">Generar respuesta →</button><span class="muted">Conectado con tu ruta actual /api/generate-text</span></div><div class="response" id="text-response" role="status" aria-live="polite"></div></section></template>
 <template id="image-template"><section class="workcard"><h3>▧ Creador de imágenes</h3><p>Describe lo que quieres visualizar y haz clic en generar.</p><div class="notice">Generación conectada a Gemini desde el servidor. Necesita la clave privada y habilitar el acceso de pruebas.</div><label class="field-label" for="image-prompt">Descripción de la imagen</label><textarea id="image-prompt" placeholder="Por ejemplo: una ciudad futurista iluminada por neones, estilo cinematográfico..."></textarea><div class="actions"><button class="primary" id="image-submit">Generar imagen →</button></div><div class="response" id="image-response" role="status" aria-live="polite"></div></section></template>
 <template id="editor-template"><section class="workcard"><h3>▶ Editor de vídeo — versión inicial</h3><p>Selecciona un vídeo de tu dispositivo para previsualizarlo y marcar el comienzo y el final de un fragmento. El archivo no se sube a ningún servidor.</p><label class="field-label" for="video-file">Elige un vídeo</label><input id="video-file" type="file" accept="video/*"><video id="video-preview" class="video-preview hidden" controls playsinline></video><div class="trim-controls"><label>Comienzo (segundos)<input id="clip-start" type="number" min="0" step="0.1" value="0"></label><label>Final (segundos)<input id="clip-end" type="number" min="0" step="0.1" value="0"></label></div><div class="actions"><button class="primary" id="clip-play">Reproducir fragmento</button></div><p class="muted" id="video-message">Selecciona un archivo para empezar.</p><div class="notice">Esta primera versión permite visualizar y seleccionar un fragmento, pero todavía no recorta ni exporta un archivo nuevo. La exportación se desarrollará en una segunda fase.</div></section></template>
 <script>
+let studioAuth;
+async function aiFetch(url, options) {
+  studioAuth ||= (async () => {
+    const response = await fetch('/api/supabase-public-config', { cache: 'no-store' });
+    if (!response.ok) throw new Error('El inicio de sesión no está disponible.');
+    const config = await response.json();
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    return createClient(config.supabaseUrl, config.supabasePublishableKey);
+  })().catch(error => {
+    studioAuth = null;
+    throw error;
+  });
+  const client = await studioAuth;
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session) throw new Error('Inicia sesión en Mi cuenta para usar tus créditos.');
+  return fetch(url, {
+    ...options,
+    headers: { ...options.headers, Authorization: 'Bearer ' + data.session.access_token }
+  });
+}
+
 'use strict';
 const titles={home:['Inicio','¿Qué vamos a crear hoy?','Selecciona una herramienta para empezar. Todo organizado, sin distracciones.'],story:['Idea a vídeo','Convierte tu idea en una historia visual','Crea un guion estructurado, escenas y prompts visuales listos para editar.'],text:['Chat y textos','Dale forma a tus ideas','Tu asistente de escritura y creatividad.'],image:['Crear imágenes','Imagina algo extraordinario','Describe una escena y genera una imagen.'],script:['Guiones','Convierte ideas en historias','Guiones y estructuras narrativas para tus vídeos.'],prompt:['Prompts creativos','Una visión más cinematográfica','Diseña descripciones potentes para tus proyectos.'],seo:['YouTube y SEO','Haz destacar tus contenidos','Títulos, descripciones y propuestas para creadores.'],books:['Libros y relatos','Empieza tu próxima historia','Ideas, estructuras y personajes para tus proyectos literarios.'],editor:['Editor de vídeo','Tu vídeo, a tu manera','Empieza a trabajar con tus vídeos directamente desde el navegador.'],video:['Crear vídeos IA','Del texto al movimiento','Estamos preparando una herramienta de generación de vídeos.']};
 const panel=document.getElementById('panel-content'), sidebar=document.getElementById('sidebar'),overlay=document.getElementById('overlay');
@@ -60,7 +81,7 @@ async function generateStory(){
  if(topic.length<10){out.textContent='Describe tu idea en al menos 10 caracteres.';return}
  btn.disabled=true;btn.textContent='Preparando escenas…';out.textContent='Organizando el guion y las escenas…';
  try{
-  const r=await fetch('/api/generate-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,format,duration,tone,mode})});
+  const r=await aiFetch('/api/generate-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,format,duration,tone,mode})});
   const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'Respuesta inesperada');
   const result=typeof data.story==='string'?data.story:'';if(!result)throw Error('El servidor no devolvió un guion.');
   let current=result;
@@ -75,14 +96,14 @@ async function generateStory(){
    if(!window.confirm('Vas a mejorar '+(names[selected]||'este guion')+'. Esta operación consume una petición adicional a OpenAI y tiene coste de API. ¿Continuar?'))return;
    improve.disabled=true;expand.disabled=true;improve.textContent='Mejorando guion…';improveStatus.textContent='Realizando la mejora solicitada…';
    try{
-    const rr=await fetch('/api/improve-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story:current,duration,mode,objective:selected})});
+    const rr=await aiFetch('/api/improve-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story:current,duration,mode,objective:selected})});
     const dd=await rr.json();if(!rr.ok||dd.error)throw Error(dd.error||'No se pudo mejorar el guion.');
     if(typeof dd.story!=='string'||!dd.story.trim())throw Error('La mejora devolvió un resultado vacío.');
     previousVersion=current;current=dd.story;sync();restore.classList.remove('hidden');improvedOnce=true;
     improveStatus.textContent='Mejora completada. Puedes copiar o descargar el resultado, o recuperar el guion anterior. Revisa cualquier advertencia histórica.';
     improve.classList.add('hidden');expand.classList.add('hidden');
    }catch(e){improveStatus.textContent='No se pudo completar la mejora: '+e.message+' El guion original permanece intacto.'}
-   finally{improve.disabled=false;expand.disabled=false;improve.textContent='Mejorar guion (consume otra petición de IA)'}
+   finally{improve.disabled=false;expand.disabled=false;improve.textContent='Mejorar guion (1 crédito)'}
   };
   restore.onclick=()=>{if(previousVersion!==null){current=previousVersion;sync();restore.classList.add('hidden');improveStatus.textContent='Has recuperado el guion anterior. La petición ya consumida no se puede revertir.'}};
   const q=data.quality||{};
@@ -92,26 +113,26 @@ async function generateStory(){
     if(!window.confirm('La ampliación utilizará una nueva petición a OpenAI y tendrá coste de API. ¿Quieres continuar?'))return;
     expand.disabled=true;expand.textContent='Ampliando guion…';
     try{
-     const rr=await fetch('/api/expand-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story:current,duration,mode})});
+     const rr=await aiFetch('/api/expand-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story:current,duration,mode})});
      const dd=await rr.json();if(!rr.ok||dd.error)throw Error(dd.error||'No se pudo ampliar el guion.');
      if(typeof dd.story!=='string'||!dd.story.trim())throw Error('Respuesta vacía.');
      current=dd.story;sync();
      if(Number(dd.quality?.words)>=Number(dd.quality?.minimum))expand.classList.add('hidden');
      else expand.classList.add('hidden'); // Un intento por generación para evitar gastos repetidos accidentales.
     }catch(e){out.textContent=current+'\n\nNo se pudo ampliar: '+e.message}
-    finally{expand.disabled=false;expand.textContent='Ampliar guion (consume otra petición de IA)'}
+    finally{expand.disabled=false;expand.textContent='Ampliar guion (1 crédito)'}
    };
   }
 
  }catch(e){out.textContent='No se pudo preparar el vídeo: '+e.message}finally{btn.disabled=false;btn.textContent='Crear plan de vídeo →'}
 }
-async function generateText(){const prompt=document.getElementById('text-prompt').value.trim(),out=document.getElementById('text-response'),btn=document.getElementById('text-submit');if(!prompt){out.textContent='Escribe algo para empezar.';return}btn.disabled=true;btn.textContent='Generando…';out.textContent='Consultando el asistente…';try{const r=await fetch('/api/generate-text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'El servidor no ha respondido correctamente');out.textContent=typeof data.text==='string'?data.text:'La respuesta del servidor no tiene el formato esperado.'}catch(e){out.textContent='No se pudo generar el texto. Comprueba que /api/generate-text está configurada en Vercel. Detalle: '+e.message}finally{btn.disabled=false;btn.textContent='Generar respuesta →'}}
+async function generateText(){const prompt=document.getElementById('text-prompt').value.trim(),out=document.getElementById('text-response'),btn=document.getElementById('text-submit');if(!prompt){out.textContent='Escribe algo para empezar.';return}btn.disabled=true;btn.textContent='Generando…';out.textContent='Consultando el asistente…';try{const r=await aiFetch('/api/generate-text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'El servidor no ha respondido correctamente');out.textContent=typeof data.text==='string'?data.text:'La respuesta del servidor no tiene el formato esperado.'}catch(e){out.textContent='No se pudo generar el texto. Comprueba que /api/generate-text está configurada en Vercel. Detalle: '+e.message}finally{btn.disabled=false;btn.textContent='Generar respuesta →'}}
 async function generateImage(){
  const prompt=document.getElementById('image-prompt').value.trim(),out=document.getElementById('image-response'),btn=document.getElementById('image-submit');
  if(!prompt){out.textContent='Escribe una descripción para empezar.';return}
  btn.disabled=true;btn.textContent='Generando imagen…';out.textContent='Consultando a Gemini…';
  try{
-  const r=await fetch('/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+  const r=await aiFetch('/api/generate-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
   const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'No se pudo generar');
   if(typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw Error('Imagen no válida');
   const img=new Image();img.alt='Imagen generada con Gemini';img.src=data.image;

@@ -31,7 +31,8 @@
     </div>
     <div id="user-area" class="hidden">
       <p>Sesión iniciada como <strong id="signed-in-email"></strong></p>
-      <p class="muted">El saldo y las compras todavía no están conectados. No se admiten compras reales ni se habilita IA desde esta página.</p>
+      <p id="credit-balance" role="status"></p>
+      <p class="muted">Las compras están en modo de pruebas.</p>
       <button id="logout" class="secondary" type="button">Cerrar sesión</button>
     </div>
     <div id="status" class="status hidden" role="status" aria-live="polite"></div>
@@ -54,10 +55,37 @@
     $('password').setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
     $('status').classList.add('hidden');
   }
+  let balanceRequest = 0;
+  async function showBalance(user) {
+    const request = ++balanceRequest;
+    const field = $('credit-balance');
+    field.textContent = user ? 'Consultando saldo…' : '';
+    if (!user) return;
+    try {
+      const { data } = await client.auth.getSession();
+      if (data.session?.user.id !== user.id) return;
+      const afterCheckout = new URLSearchParams(location.search).get('checkout') === 'success';
+      for (let attempt = 0; attempt < (afterCheckout ? 6 : 1); attempt++) {
+        const response = await fetch('/api/credit-balance', {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('Saldo no disponible');
+        const { credits } = await response.json();
+        if (request !== balanceRequest) return;
+        field.textContent = 'Créditos disponibles: ' + credits;
+        if (afterCheckout && attempt < 5) await new Promise(resolve => setTimeout(resolve, 2000));
+        if (request !== balanceRequest) return;
+      }
+    } catch {
+      if (request === balanceRequest) field.textContent = 'No se pudo consultar el saldo. Recarga la página para volver a intentarlo.';
+    }
+  }
   function render(user) {
     $('auth-area').classList.toggle('hidden', Boolean(user));
     $('user-area').classList.toggle('hidden', !user);
     $('signed-in-email').textContent = user?.email || '';
+    setTimeout(() => showBalance(user), 0);
   }
   $('tab-login').addEventListener('click', () => setMode('login'));
   $('tab-signup').addEventListener('click', () => setMode('signup'));
