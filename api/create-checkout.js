@@ -81,6 +81,12 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    // Prefer the preview branch's canonical host over the main test domain.
+    const host = process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL;
+    const origin = process.env.VERCEL_ENV === 'preview' && host
+      ? 'https://' + host
+      : 'https://glowup-prueba.vercel.app';
+
     // Stripe recibe el ID verificado del usuario.
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -97,9 +103,9 @@ module.exports = async function handler(req, res) {
         credit_ledger: 'test_v1'
       },
       success_url:
-        'https://glowup-prueba.vercel.app/cuenta.html?checkout=success',
+        origin + '/cuenta.html?checkout=success',
       cancel_url:
-        'https://glowup-prueba.vercel.app/precios.html?checkout=cancel'
+        origin + '/precios.html?checkout=cancel'
      
     });
 
