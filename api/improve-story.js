@@ -1,3 +1,5 @@
+const reserveCredit = require('../lib/ai-credits');
+
 // GlowUp — mejora voluntaria de guiones. CommonJS / Vercel.
 // No verifica hechos con fuentes externas. Requiere ENABLE_PUBLIC_AI=true.
 const send = (res, status, json) => res.status(status).json(json);
@@ -42,6 +44,8 @@ module.exports = async function handler(req,res) {
   const scenes=(story.match(/^\s*ESCENA\s+\d+\b/gmi)||[]).length;
   if(!scenes||!before)return send(res,400,{error:'El guion debe incluir escenas y bloques NARRACIÓN.'});
   const [minimum,maximum]=ranges[duration];
+  const refund = await reserveCredit(req, res);
+  if (!refund) return;
   const ac=new AbortController(); const timeout=setTimeout(()=>ac.abort(),85000);
   try {
     const response=await fetch('https://api.openai.com/v1/chat/completions',{
@@ -55,9 +59,13 @@ No elimines bloques visuales, ni añadas nuevas escenas. Mejora sin insertar pro
       ]})
     });
     const data=await response.json().catch(()=>null);
-    if(!response.ok){console.error('Improve OpenAI',response.status,data?.error?.code);return send(res,502,{error:response.status===429?'Límite o cuota de OpenAI alcanzado.':`No se pudo mejorar el guion (HTTP ${response.status}).`});}
+    if(!response.ok){
+      console.error('Improve OpenAI',response.status,data?.error?.code);
+      await refund();
+      return send(res,502,{error:response.status===429?'Límite o cuota de OpenAI alcanzado.':`No se pudo mejorar el guion (HTTP ${response.status}).`});
+    }
     const output=data?.choices?.[0]?.message?.content;
-    if(typeof output!=='string'||!output.trim())return send(res,502,{error:'La IA no devolvió un guion válido.'});
+    if(typeof output!=='string'||!output.trim()){ await refund(); return send(res,502,{error:'La IA no devolvió un guion válido.'}); }
     const after=count(narration(output));
     const problems=[];
     if((output.match(/^\s*ESCENA\s+\d+\b/gmi)||[]).length!==scenes)problems.push('Cambió el número de escenas.');
@@ -68,6 +76,10 @@ No elimines bloques visuales, ni añadas nuevas escenas. Mejora sin insertar pro
     if(/campanas? de (?:la )?iglesia|iglesia medieval/i.test(output)&&/roma.*siglo i/i.test(output))problems.push('Posible anacronismo: revisar referencias a iglesias en la Roma del siglo I.');
     const base=stripAudit(output);
     return send(res,200,{story:`${base}\n\n---\nCONTROL DE REVISIÓN: ${after} palabras de narración; antes ${before}.\n${problems.length?'ADVERTENCIAS (revisar):\n- '+problems.join('\n- ')+'\n':''}Nota: esta mejora NO verifica los hechos históricos ni las referencias. Revísalos antes de publicar.`,quality:{words:after,previousWords:before,minimum,maximum,issues:problems}});
-  }catch(err){console.error('Improve network',err?.name);return send(res,502,{error:err?.name==='AbortError'?'La IA tardó demasiado en responder.':'Error de conexión al mejorar el guion.'});}
+  }catch(err){
+    console.error('Improve network',err?.name);
+    await refund();
+    return send(res,502,{error:err?.name==='AbortError'?'La IA tardó demasiado en responder.':'Error de conexión al mejorar el guion.'});
+  }
   finally{clearTimeout(timeout);}
 };

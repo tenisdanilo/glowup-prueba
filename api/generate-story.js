@@ -1,3 +1,5 @@
+const reserveCredit = require('../lib/ai-credits');
+
 // GlowUp Studio AI — Idea a video V9. CommonJS para Vercel.
 // Mantener ENABLE_PUBLIC_AI=false fuera de pruebas controladas.
 const respond = (res, status, payload) => res.status(status).json(payload);
@@ -89,6 +91,8 @@ module.exports = async function handler(req,res) {
 7. PLAN OBLIGATORIO DE ESCENAS: ${sceneCount} escenas. Objetivo por escena: ${sceneTarget} palabras de voz en off (admisible ${sceneLower}-${sceneUpper}); total objetivo ${sceneTarget*sceneCount}. El encabezado NARRACIÓN: debe ir seguido de DOS párrafos desarrollados y diferentes antes de IMAGEN EN PANTALLA. Mantén los bloques de imagen más breves que la narración. Revisa la extensión de cada escena mentalmente antes de concluir. No reduzcas la longitud para ahorrar texto.\n8. Escribe todo en español. No incluyas código, instrucciones de API ni explicaciones técnicas. Prioriza la narración sobre los prompts si el espacio es limitado. Evita menciones anacrónicas y no inventes títulos de libros o citas. Elige una escena que cambie concretamente las circunstancias del protagonista, otra que revele un detalle histórico específico y un cierre que retome y resuelva el asunto inicial sin moralejas genéricas.`;
   const prompt=`IDEA: ${topic}\nFORMATO: ${format}\nMODALIDAD: ${mode}\nPLAN DE EXTENSIÓN POR ESCENA:\n${scenePlan}\nDURACIÓN SOLICITADA: ${duration} minutos\nESTILO: ${tone}\nEXTENSIÓN OBLIGATORIA DE NARRACIÓN: ${minimum}-${maximum} palabras (solo bloques NARRACIÓN); apunta a ${sceneTarget*sceneCount}. Narra lo suficiente para ese tiempo. Si el tema es histórico, delimita el periodo y marca claramente las recreaciones.`;
 
+  const refund = await reserveCredit(req, res);
+  if (!refund) return;
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),90000);
   try {
@@ -101,10 +105,14 @@ module.exports = async function handler(req,res) {
     const data=await response.json().catch(()=>null);
     if (!response.ok) {
       console.error('OpenAI story failed',{status:response.status,code:data?.error?.code||'unknown'});
+      await refund();
       return respond(res,502,{error:response.status===429?'Límite o cuota de OpenAI alcanzado. Revisa el saldo y los límites.':`OpenAI no pudo preparar el guion (HTTP ${response.status}). Revisa los registros de Vercel.`});
     }
     const story=data?.choices?.[0]?.message?.content;
-    if (typeof story!=='string'||!story.trim()) return respond(res,502,{error:'OpenAI no devolvió un guion válido.'});
+    if (typeof story!=='string'||!story.trim()) {
+      await refund();
+      return respond(res,502,{error:'OpenAI no devolvió un guion válido.'});
+    }
     const narration=extractNarration(story);
     const words=countWords(narration);
     const footer=words===0?'AVISO DE CONTROL: No se pudieron identificar los bloques NARRACIÓN para contar las palabras.':
@@ -121,6 +129,7 @@ module.exports = async function handler(req,res) {
     return respond(res,200,{story:result,quality:{words,minimum,maximum,mode,scenesExpected:sceneCount,issues:checks}});
   } catch(error) {
     console.error('Story connection failed',{type:error?.name||'unknown'});
+    await refund();
     return respond(res,502,{error:error?.name==='AbortError'?'La generación superó el tiempo máximo de espera.':'Error de conexión al generar el guion. Consulta los registros de Vercel.'});
   } finally {clearTimeout(timer);}
 };

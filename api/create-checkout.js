@@ -93,7 +93,8 @@ module.exports = async function handler(req, res) {
       client_reference_id: user.id,
       metadata: {
         user_id: user.id,
-        package_code: 'guionista'
+        package_code: 'guionista',
+        credit_ledger: 'test_v1'
       },
       success_url:
         'https://glowup-prueba.vercel.app/cuenta.html?checkout=success',

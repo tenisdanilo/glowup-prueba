@@ -1,4 +1,6 @@
-export default async function handler(req, res) {
+const reserveCredit = require('../lib/ai-credits');
+
+module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({error:'Método no permitido'});
   if (process.env.ENABLE_PUBLIC_AI !== 'true') return res.status(503).json({error:'Generación desactivada para evitar costes.'});
@@ -12,6 +14,8 @@ export default async function handler(req, res) {
     console.error('Gemini configuration error: API key contains non-ASCII characters');
     return res.status(503).json({error:'La clave de Gemini contiene caracteres no válidos. Revísala en Vercel.'});
   }
+  const refund = await reserveCredit(req, res);
+  if (!refund) return;
   const model = 'gemini-2.5-flash-image';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
@@ -29,15 +33,20 @@ export default async function handler(req, res) {
     if (!response.ok) {
       const apiCode = String(data?.error?.status || 'unknown').slice(0,70);
       console.error('Gemini API HTTP error', {status:response.status, apiCode});
+      await refund();
       return res.status(502).json({error:`Gemini respondió HTTP ${response.status} (${apiCode}). Revisa modelo, permisos o cuota.`});
     }
     const inline = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData;
     if (!inline) {
       console.error('Gemini response has no image', {finishReason:data.candidates?.[0]?.finishReason || 'unknown'});
+      await refund();
       return res.status(502).json({error:'Gemini respondió, pero no devolvió ninguna imagen.'});
     }
     const mime = inline.mimeType || 'image/png';
-    if (!['image/png','image/jpeg','image/webp'].includes(mime)) return res.status(502).json({error:'Formato de imagen no compatible.'});
+    if (!['image/png','image/jpeg','image/webp'].includes(mime)) {
+      await refund();
+      return res.status(502).json({error:'Formato de imagen no compatible.'});
+    }
     return res.status(200).json({image:`data:${mime};base64,${inline.data}`});
   } catch(error) {
     // Solo diagnóstico técnico; nunca registra la clave ni la petición completa.
@@ -46,6 +55,7 @@ export default async function handler(req, res) {
       message: String(error?.message || 'unknown').slice(0,160),
       causeCode: String(error?.cause?.code || 'none').slice(0,70)
     });
+    await refund();
     return res.status(502).json({error:'La conexión con Gemini falló. Consulta los registros de Vercel para ver el motivo técnico.'});
   } finally {
     clearTimeout(timeout);

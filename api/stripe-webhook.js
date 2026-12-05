@@ -1,185 +1,71 @@
-
 const Stripe = require('stripe');
+const { rpc } = require('../lib/supabase');
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_missing');
-
-const PACKAGES = {
-  guionista: {
-    price: process.env.STRIPE_PRICE_GUIONISTA,
-    amount: 990
-  },
-  creador_visual: {
-    price: process.env.STRIPE_PRICE_CREADOR_VISUAL,
-    amount: 1490
-  },
-  proyecto_completo: {
-    price: process.env.STRIPE_PRICE_PROYECTO_COMPLETO,
-    amount: 1990
-  }
-};
+const paymentEvents = new Set([
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded'
+]);
 
 module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Metodo no permitido' });
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
+
+  const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_GUIONISTA } = process.env;
+  if (!STRIPE_SECRET_KEY?.startsWith('sk_test_') || !STRIPE_WEBHOOK_SECRET || !STRIPE_PRICE_GUIONISTA) {
+    return res.status(503).json({ error: 'Configuración de pruebas incompleta' });
   }
 
-  const required = [
-    'STRIPE_SECRET_KEY',
-    'STRIPE_WEBHOOK_SECRET',
-    'SUPABASE_URL',
-    'SUPABASE_SECRET_KEY',
-    'STRIPE_PRICE_GUIONISTA',
-    'STRIPE_PRICE_CREADOR_VISUAL',
-    'STRIPE_PRICE_PROYECTO_COMPLETO'
-  ];
-
-  if (required.some(name => !process.env[name])) {
-    return res.status(503).json({ error: 'Configuracion incompleta' });
-  }
-
+  const stripe = new Stripe(STRIPE_SECRET_KEY);
   let event;
-
   try {
     const signature = req.headers['stripe-signature'];
-   
-const rawBody = await new Promise((resolve, reject) => {
-  const chunks = [];
-  let size = 0;
+    if (!signature) return res.status(400).json({ error: 'Falta la firma de Stripe' });
 
-  req.on('data', chunk => {
-    size += chunk.length;
-
-    if (size > 1024 * 1024) {
-      reject(new Error('Notificacion demasiado grande'));
-      return;
+    // Keep the original bytes. Serializing parsed JSON invalidates the Stripe signature.
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      const bytes = Buffer.from(chunk);
+      size += bytes.length;
+      if (size > 1024 * 1024) return res.status(413).json({ error: 'Notificación demasiado grande' });
+      chunks.push(bytes);
     }
-
-    chunks.push(chunk);
-  });
-
-  req.on('end', () => resolve(Buffer.concat(chunks)));
-  req.on('error', reject);
-});
-
-
-    if (!signature ||
-        !(typeof rawBody === 'string' || Buffer.isBuffer(rawBody))) {
-      return res.status(400).json({
-        error: 'No se recibio el contenido original verificable'
-      });
-    }
-
-    event = stripe.webhooks.constructEvent(
-      rawBody,
-      signature,
-      process.env.STRIPE_WEBHOOK_SECRET
-    );
-  } catch (error) {
-    console.error('Firma de Stripe no valida:', error.message);
-    return res.status(400).json({ error: 'Firma no valida' });
+    event = stripe.webhooks.constructEvent(Buffer.concat(chunks), signature, STRIPE_WEBHOOK_SECRET);
+  } catch {
+    return res.status(400).json({ error: 'Firma de Stripe no válida' });
   }
 
-  const acceptedEvents = [
-    'checkout.session.completed',
-    'checkout.session.async_payment_succeeded'
-  ];
+  if (!paymentEvents.has(event.type)) return res.status(200).json({ received: true });
 
-  if (!acceptedEvents.includes(event.type)) {
-    return res.status(200).json({ received: true });
+  const incoming = event.data.object;
+  if (event.livemode || !incoming?.id?.startsWith('cs_test_')) {
+    return res.status(400).json({ error: 'Pago de pruebas no válido' });
   }
 
   try {
-    const incoming = event.data.object;
+    const session = await stripe.checkout.sessions.retrieve(incoming.id, { expand: ['line_items'] });
+    if (session.payment_status !== 'paid') return res.status(200).json({ received: true });
 
-    // Solo aceptamos pagos del entorno de pruebas.
-    if (event.livemode || incoming.livemode) {
-      return res.status(400).json({ error: 'Pago real no admitido' });
-    }
-
-    // Consultamos los datos actuales directamente a Stripe.
-    const session = await stripe.checkout.sessions.retrieve(
-      incoming.id,
-      { expand: ['line_items'] }
-    );
-
-    if (session.livemode ||
-        session.mode !== 'payment' ||
-        session.payment_status !== 'paid' ||
-        session.currency !== 'eur') {
-      return res.status(400).json({ error: 'Pago no valido' });
-    }
-
+    const userId = session.client_reference_id;
+    const validUser = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId || '');
     const items = session.line_items?.data || [];
 
-    if (items.length !== 1 || items[0].quantity !== 1) {
-      return res.status(400).json({ error: 'Compra no reconocida' });
+    if (session.livemode || session.mode !== 'payment' || session.currency !== 'eur' ||
+        session.amount_total !== 990 || session.line_items?.has_more || items.length !== 1 ||
+        items[0].quantity !== 1 || items[0].price?.id !== STRIPE_PRICE_GUIONISTA ||
+        session.metadata?.credit_ledger !== 'test_v1' || session.metadata.package_code !== 'guionista' || session.metadata.user_id !== userId || !validUser) {
+      return res.status(200).json({ received: true });
     }
 
-    const entry = Object.entries(PACKAGES).find(
-      ([, packageData]) =>
-        packageData.price === items[0].price?.id
-    );
-
-    if (!entry) {
-      return res.status(400).json({ error: 'Precio desconocido' });
-    }
-
-    const [packageCode, packageData] = entry;
-
-    if (session.amount_total !== packageData.amount) {
-      return res.status(400).json({ error: 'Importe incorrecto' });
-    }
-
-    // El identificador debe venir de un usuario autenticado.
-    const userId = session.client_reference_id;
-    const uuidPattern =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    if (!userId || !uuidPattern.test(userId) ||
-        (session.metadata?.user_id &&
-         session.metadata.user_id !== userId)) {
-      return res.status(400).json({ error: 'Usuario no valido' });
-    }
-
-    // Supabase registra el pedido y sus creditos atomicamente.
-    const url = process.env.SUPABASE_URL.replace(/\/$/, '') +
-      '/rest/v1/rpc/credit_paid_order';
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': process.env.SUPABASE_SECRET_KEY
-      },
-      body: JSON.stringify({
-        p_user_id: userId,
-        p_stripe_session_id: session.id,
-        p_package_code: packageCode
-      })
+    const credited = await rpc('glowup_credit_test_purchase', {
+      p_user_id: userId,
+      p_stripe_session_id: session.id
     });
-
-    if (!response.ok) {
-      const detail = await response.text();
-      console.error('Error al acreditar en Supabase:', detail);
-      return res.status(500).json({
-        error: 'No se pudieron acreditar los creditos'
-      });
-    }
-
-    const credited = await response.json();
-
-    return res.status(200).json({
-      received: true,
-      credited: credited === true
-    });
-
-  } catch (error) {
-    console.error('Error al procesar el pago:', error.message);
-    return res.status(500).json({ error: 'Error procesando pago' });
+    if (typeof credited !== 'boolean') throw new Error('Unexpected credit RPC response');
+    return res.status(200).json({ received: true, credited });
+  } catch {
+    console.error('Error procesando el pago de pruebas', event.id);
+    return res.status(500).json({ error: 'No se pudieron acreditar los créditos' });
   }
 };
-module.exports.config = {
-  api: {
-    bodyParser: false
-  }
-};
+
+module.exports.config = { api: { bodyParser: false } };
