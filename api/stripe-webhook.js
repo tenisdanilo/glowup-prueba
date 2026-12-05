@@ -48,11 +48,16 @@ module.exports = async function handler(req, res) {
     const userId = session.client_reference_id;
     const validUser = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId || '');
     const items = session.line_items?.data || [];
+    // La compra de prueba anterior al nuevo sistema no lleva la etiqueta.
+    // La excepción se limita a la sesión original configurada en Vercel.
+    const expectedLedger = session.metadata?.credit_ledger === 'test_v1';
+    const originalTestPurchase = session.metadata?.credit_ledger == null &&
+      session.id === process.env.STRIPE_LEGACY_TEST_SESSION_ID;
 
     if (session.livemode || session.mode !== 'payment' || session.currency !== 'eur' ||
         session.amount_total !== 990 || session.line_items?.has_more || items.length !== 1 ||
         items[0].quantity !== 1 || items[0].price?.id !== STRIPE_PRICE_GUIONISTA ||
-        session.metadata?.credit_ledger !== 'test_v1' || session.metadata.package_code !== 'guionista' || session.metadata.user_id !== userId || !validUser) {
+        (!expectedLedger && !originalTestPurchase) || session.metadata?.package_code !== 'guionista' || session.metadata.user_id !== userId || !validUser) {
       return res.status(200).json({ received: true });
     }
 
