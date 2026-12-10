@@ -14,7 +14,7 @@ module.exports = async function handler(req, res) {
     console.error('Gemini configuration error: API key contains non-ASCII characters');
     return res.status(503).json({error:'La clave de Gemini contiene caracteres no válidos. Revísala en Vercel.'});
   }
-  const refund = await reserveCredit(req, res);
+  const refund = await reserveCredit(req, res, 'image');
   if (!refund) return;
   const model = 'gemini-2.5-flash-image';
   const controller = new AbortController();

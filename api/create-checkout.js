@@ -1,5 +1,6 @@
 
 const Stripe = require('stripe');
+const { testPackage } = require('../lib/test-packages');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -8,16 +9,20 @@ module.exports = async function handler(req, res) {
     });
   }
 
+  // Keep the existing Guionista entry point for callers without a package code.
+  const packageCode = req.body?.packageCode ?? 'guionista';
+  const product = testPackage(packageCode);
+  if (!product) return res.status(400).json({ error: 'Paquete de pruebas no válido' });
+
   const {
     STRIPE_SECRET_KEY,
-    STRIPE_PRICE_GUIONISTA,
     SUPABASE_URL,
     SUPABASE_PUBLISHABLE_KEY
   } = process.env;
 
   if (
     !STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
-    !STRIPE_PRICE_GUIONISTA ||
+    !product.priceId ||
     !SUPABASE_URL ||
     !SUPABASE_PUBLISHABLE_KEY
   ) {
@@ -66,13 +71,13 @@ module.exports = async function handler(req, res) {
 
     // Verificar el producto antes de crear la compra.
     const price = await stripe.prices.retrieve(
-      STRIPE_PRICE_GUIONISTA
+      product.priceId
     );
 
     if (
       !price.active ||
       price.livemode ||
-      price.unit_amount !== 990 ||
+      price.unit_amount !== product.amount ||
       price.currency !== 'eur' ||
       price.type !== 'one_time'
     ) {
@@ -92,14 +97,14 @@ module.exports = async function handler(req, res) {
       mode: 'payment',
       line_items: [
         {
-          price: STRIPE_PRICE_GUIONISTA,
+          price: product.priceId,
           quantity: 1
         }
       ],
       client_reference_id: user.id,
       metadata: {
         user_id: user.id,
-        package_code: 'guionista',
+        package_code: packageCode,
         credit_ledger: 'test_v1'
       },
       success_url:

@@ -29,6 +29,7 @@
 <template id="story-template"><section class="workcard"><h3>🎬 De una idea a un vídeo</h3><p>Convierte una idea en un guion narrado con escenas y descripciones visuales. Primera versión: solo planificación; no genera aún vídeo ni imágenes.</p>
 <label class="field-label" for="story-topic">¿Sobre qué quieres hacer tu vídeo?</label><textarea id="story-topic" maxlength="1800" placeholder="Ejemplo: Cómo era la vida cotidiana en la antigua Roma, con rigor histórico y narrativa envolvente."></textarea>
 <div class="story-options"><div><label class="field-label" for="story-format">Tipo de contenido</label><select id="story-format"><option value="documental">Documental</option><option value="historia">Historia narrada</option><option value="educativo">Vídeo educativo</option><option value="short">YouTube Short</option></select></div><div><label class="field-label" for="story-duration">Duración aproximada</label><select id="story-duration"><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select></div><div><label class="field-label" for="story-tone">Estilo</label><select id="story-tone"><option value="cinematografico">Cinematográfico</option><option value="cercano">Cercano</option><option value="sereno">Sereno y reflexivo</option><option value="dinamico">Dinámico</option></select></div></div>
+<label class="field-label" for="story-credit-kind">Tipo de guion</label><select id="story-credit-kind"><option value="narrative">Narrativo · 1 crédito narrativo</option><option value="visual">Visual con prompts · 1 crédito visual</option></select>
 <label class="field-label" for="story-mode">Modalidad de escritura</label><select id="story-mode" style="width:100%;padding:13px;border-radius:10px;border:1px solid #b9c4f530;background:#090e1c;color:white"><option value="riguroso">Documental riguroso</option><option value="creativo">Narración creativa</option></select><div class="actions"><button class="primary" id="story-submit">Crear plan de vídeo →</button><button class="ghost hidden" id="story-copy" type="button">Copiar resultado</button><button class="ghost hidden" id="story-download" type="button">Descargar .txt</button><button class="ghost hidden" id="story-expand" type="button">Ampliar guion (1 crédito)</button></div>
 <div id="story-improve-panel" class="hidden" style="margin-top:14px;padding:14px;border:1px solid #b9c4f533;border-radius:12px">
   <label class="field-label" for="story-improve-type">¿Qué quieres mejorar de este guion?</label>
@@ -36,7 +37,6 @@
     <option value="inicio">El comienzo (gancho)</option>
     <option value="narrativa">La narrativa y las escenas</option>
     <option value="coherencia">Coherencia de personajes, fechas y detalles</option>
-    <option value="visuales">Los prompts visuales</option>
   </select>
   <div class="actions" style="margin-top:10px"><button class="ghost" id="story-improve" type="button">Mejorar guion (1 crédito)</button><button class="ghost hidden" id="story-restore" type="button">Recuperar guion anterior</button></div>
   <p class="muted" id="story-improve-status">La mejora es voluntaria. Conservaremos la versión anterior mientras permanezcas en esta página. Esta función no comprueba hechos con fuentes externas.</p>
@@ -73,6 +73,7 @@ function closeMenu(){sidebar.classList.remove('open');overlay.classList.remove('
 function showTool(tool){if(!titles[tool])return;const t=titles[tool];document.getElementById('page-name').textContent=t[0];document.getElementById('panel-title').textContent=t[1];document.getElementById('panel-desc').textContent=t[2];document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));panel.replaceChildren();if(['home','story','text','image','editor'].includes(tool)){panel.append(document.getElementById(tool+'-template').content.cloneNode(true));if(tool==='home')panel.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showTool(b.dataset.go)));if(tool==='text')document.getElementById('text-submit').addEventListener('click',generateText);if(tool==='story')document.getElementById('story-submit').addEventListener('click',generateStory);if(tool==='image')document.getElementById('image-submit').addEventListener('click',generateImage);if(tool==='editor')setupEditor()}else{const card=document.createElement('section');card.className='workcard';const h=document.createElement('h3');h.textContent=tool==='video'?'Generación de vídeo con IA — próximamente':'Herramienta PRO en preparación';const p=document.createElement('p');p.textContent='Esta funcionalidad aparece en tu web actual, pero no viene implementada en los archivos recibidos. Necesita un servicio en el servidor y control de acceso antes de activarla.';const note=document.createElement('div');note.className='notice';note.textContent='No se realizará ningún cobro ni ninguna generación desde esta pantalla.';card.append(h,p,note);panel.append(card)}closeMenu()}
 document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>showTool(b.dataset.tool)));document.getElementById('menu').addEventListener('click',()=>{const o=sidebar.classList.toggle('open');overlay.classList.toggle('open',o);document.getElementById('menu').setAttribute('aria-expanded',String(o))});overlay.addEventListener('click',closeMenu);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});document.getElementById('start').addEventListener('click',()=>{showTool('home');document.getElementById('estudio').scrollIntoView({behavior:'smooth'})});
 async function generateStory(){
+ const creditKind=document.getElementById('story-credit-kind').value;
  const topic=document.getElementById('story-topic').value.trim(),format=document.getElementById('story-format').value,duration=Number(document.getElementById('story-duration').value),tone=document.getElementById('story-tone').value,mode=document.getElementById('story-mode').value;
  const out=document.getElementById('story-response'),btn=document.getElementById('story-submit'),copy=document.getElementById('story-copy'),download=document.getElementById('story-download'),expand=document.getElementById('story-expand');
  const improvementPanel=document.getElementById('story-improve-panel'),improve=document.getElementById('story-improve'),restore=document.getElementById('story-restore'),improveType=document.getElementById('story-improve-type'),improveStatus=document.getElementById('story-improve-status');
@@ -81,18 +82,19 @@ async function generateStory(){
  if(topic.length<10){out.textContent='Describe tu idea en al menos 10 caracteres.';return}
  btn.disabled=true;btn.textContent='Preparando escenas…';out.textContent='Organizando el guion y las escenas…';
  try{
-  const r=await aiFetch('/api/generate-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,format,duration,tone,mode})});
+  const r=await aiFetch('/api/generate-story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,format,duration,tone,mode,creditKind})});
   const data=await r.json();if(!r.ok||data.error)throw Error(data.error||'Respuesta inesperada');
   const result=typeof data.story==='string'?data.story:'';if(!result)throw Error('El servidor no devolvió un guion.');
   let current=result;
   const sync=()=>{out.textContent=current;copy.classList.remove('hidden');download.classList.remove('hidden');copy.textContent='Copiar resultado';download.onclick=()=>{const url=URL.createObjectURL(new Blob([current],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='glowup-plan-video.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};copy.onclick=async()=>{try{await navigator.clipboard.writeText(current);copy.textContent='Copiado ✓'}catch{copy.textContent='No se pudo copiar'}}};
   sync();
+  if (creditKind === 'visual') return;
   improvementPanel.classList.remove('hidden');
   let previousVersion=null,improvedOnce=false;
   improve.onclick=async()=>{
    if(improvedOnce){improveStatus.textContent='Ya se ha realizado una mejora en esta generación. Para evitar costes repetidos, no se permite otra automáticamente.';return}
    const selected=improveType.value;
-   const names={inicio:'el comienzo',narrativa:'la narración',coherencia:'la coherencia',visuales:'los prompts visuales'};
+   const names={inicio:'el comienzo',narrativa:'la narración',coherencia:'la coherencia'};
    if(!window.confirm('Vas a mejorar '+(names[selected]||'este guion')+'. Esta operación consume una petición adicional a OpenAI y tiene coste de API. ¿Continuar?'))return;
    improve.disabled=true;expand.disabled=true;improve.textContent='Mejorando guion…';improveStatus.textContent='Realizando la mejora solicitada…';
    try{

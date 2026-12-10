@@ -85,9 +85,10 @@
           cache: 'no-store'
         });
         if (!response.ok) throw new Error('Saldo no disponible');
-        const { credits } = await response.json();
+        const { balances } = await response.json();
         if (request !== balanceRequest) return;
-        field.textContent = 'Créditos disponibles: ' + credits;
+        field.textContent = 'Guiones narrativos: ' + balances.narrative + '\nGuiones visuales: ' + balances.visual + '\nImágenes: ' + balances.image;
+        field.style.whiteSpace = 'pre-line';
         if (afterCheckout && attempt < 5) await new Promise(resolve => setTimeout(resolve, 2000));
         if (request !== balanceRequest) return;
       }

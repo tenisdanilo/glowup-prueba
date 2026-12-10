@@ -15,21 +15,22 @@
 <main>
 <section class="intro"><div class="eyebrow">Próximamente · Paquetes de lanzamiento</div><h1>Tu próxima idea, <em>lista para crear.</em></h1><p>Escribe guiones para vídeos y prepara sus imágenes en un mismo espacio. Compra créditos cuando los necesites, sin suscripción.</p><div class="note">Vista previa comercial: todavía no se aceptan pagos ni se activan créditos.</div></section>
 <section class="plans" aria-label="Planes propuestos">
-<article class="plan"><h2>Guionista</h2><p class="sub">Para quienes ya crean sus propias imágenes.</p><div class="amount">9,90 <span>€</span></div><div class="small">Pago único previsto · 5 guiones</div><ul><li>5 generaciones de guion</li><li>Narración organizada por escenas</li><li>Duración y estilo seleccionables</li><li>Descarga en texto</li></ul><div class="status">Próximamente</div><p class="footnote">En este plan se entregaría únicamente el texto del guion, sin prompts visuales.</p></article>
-<article class="plan featured"><div class="flag">Nuestra propuesta principal</div><h2>Creador Visual</h2><p class="sub">Guion y planificación visual, sin imágenes generadas.</p><div class="amount">14,90 <span>€</span></div><div class="small">Pago único previsto · 5 proyectos</div><ul><li>5 guiones narrativos</li><li>Prompts para imágenes de cada escena</li><li>Plan de vídeo estructurado</li><li>Textos descargables y copiables</li></ul><div class="status">Próximamente</div><p class="footnote">Los prompts no incluyen imágenes generadas ni créditos de Gemini.</p></article>
-<article class="plan"><h2>Proyecto Completo</h2><p class="sub">Guion, prompts e imágenes dentro de GlowUp.</p><div class="amount">19,90 <span>€</span></div><div class="small">Pago único previsto · 1 proyecto</div><ul><li>1 guion narrativo</li><li>Prompts visuales para sus escenas</li><li>Hasta 12 generaciones de imagen con Gemini</li><li>Descarga de los resultados disponibles</li></ul><div class="status">Próximamente</div><p class="footnote">Los intentos de regeneración también contarían para el límite de 12. Sujeto a comprobar costes y disponibilidad técnica.</p></article>
+<article class="plan" data-package="guionista"><h2>Guionista</h2><p class="sub">Para quienes ya crean sus propias imágenes.</p><div class="amount">9,90 <span>€</span></div><div class="small">Pago único previsto · 5 guiones</div><ul><li>5 generaciones de guion</li><li>Narración organizada por escenas</li><li>Duración y estilo seleccionables</li><li>Descarga en texto</li></ul><div class="status">Próximamente</div><p class="footnote">En este plan se entregaría únicamente el texto del guion, sin prompts visuales.</p></article>
+<article class="plan featured" data-package="creador_visual"><div class="flag">Nuestra propuesta principal</div><h2>Creador Visual</h2><p class="sub">Guion y planificación visual, sin imágenes generadas.</p><div class="amount">14,90 <span>€</span></div><div class="small">Pago único previsto · 5 proyectos</div><ul><li>5 guiones narrativos</li><li>Prompts para imágenes de cada escena</li><li>Plan de vídeo estructurado</li><li>Textos descargables y copiables</li></ul><div class="status">Próximamente</div><p class="footnote">Los prompts no incluyen imágenes generadas ni créditos de Gemini.</p></article>
+<article class="plan"><h2>Proyecto Completo</h2><p class="sub">Guion, prompts e imágenes dentro de GlowUp.</p><div class="amount">19,90 <span>€</span></div><div class="small">Pago único previsto · 1 proyecto</div><ul><li>1 guion narrativo</li><li>Prompts visuales para sus escenas</li><li>Hasta 12 generaciones de imagen con Gemini</li><li>Descarga de los resultados disponibles</li></ul><div class="status">Próximamente</div><p class="footnote">Cada imagen generada o regenerada correctamente consume un crédito de imagen, hasta 12 por proyecto. Sujeto a comprobar costes y disponibilidad técnica.</p></article>
 </section>
 <section class="details"><h2>Cómo funcionarán los paquetes</h2><p>Los pagos y los créditos se implementarán antes de la venta pública. Una compra confirmada añadirá el paquete a la cuenta del usuario, y las generaciones descontarán los créditos correspondientes desde el servidor.</p><p>Los precios y límites mostrados son provisionales y no constituyen una oferta de compra activa. Aún debemos definir impuestos, caducidad de créditos, condiciones de reembolso y coste real de las imágenes. El contenido generado mediante IA puede contener errores y debe revisarse antes de publicarse; no se garantiza exactitud histórica o factual.</p></section>
 </main>
 <footer>© GlowUp Studio AI · Vista previa de planes de lanzamiento · Sin pagos activos</footer>
 
 <script type="module">
-const paquete = document.querySelector('.plans .plan');
-
-if (paquete) {
+for (const paquete of document.querySelectorAll('[data-package]')) {
+  const packageCode = paquete.dataset.package;
   const boton = document.createElement('button');
   boton.type = 'button';
-  boton.textContent = 'Comprar 5 guiones — 9,90 €';
+  boton.textContent = packageCode === 'creador_visual'
+    ? 'Comprar 5 guiones visuales — 14,90 € (prueba)'
+    : 'Comprar 5 guiones — 9,90 € (prueba)';
   boton.style.cssText =
     'margin-top:16px;padding:13px 20px;border:0;' +
     'border-radius:10px;background:#9370f5;' +
@@ -81,7 +82,7 @@ if (paquete) {
           'Content-Type': 'application/json',
           Authorization: 'Bearer ' + data.session.access_token
         },
-        body: JSON.stringify({ packageCode: 'guionista' })
+        body: JSON.stringify({ packageCode })
       });
 
       const resultado = await compra.json();

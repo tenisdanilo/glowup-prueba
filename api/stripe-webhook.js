@@ -1,5 +1,6 @@
 const Stripe = require('stripe');
 const { rpc } = require('../lib/supabase');
+const { testPackage } = require('../lib/test-packages');
 
 const paymentEvents = new Set([
   'checkout.session.completed',
@@ -9,8 +10,8 @@ const paymentEvents = new Set([
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
 
-  const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_GUIONISTA } = process.env;
-  if (!STRIPE_SECRET_KEY?.startsWith('sk_test_') || !STRIPE_WEBHOOK_SECRET || !STRIPE_PRICE_GUIONISTA) {
+  const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } = process.env;
+  if (!STRIPE_SECRET_KEY?.startsWith('sk_test_') || !STRIPE_WEBHOOK_SECRET) {
     return res.status(503).json({ error: 'Configuración de pruebas incompleta' });
   }
 
@@ -45,25 +46,31 @@ module.exports = async function handler(req, res) {
     const session = await stripe.checkout.sessions.retrieve(incoming.id, { expand: ['line_items'] });
     if (session.payment_status !== 'paid') return res.status(200).json({ received: true });
 
+    const packageCode = session.metadata?.package_code;
+    const product = testPackage(packageCode);
+    if (!product) return res.status(200).json({ received: true });
+    if (!product.priceId) return res.status(503).json({ error: 'Precio de pruebas sin configurar' });
+
     const userId = session.client_reference_id;
     const validUser = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId || '');
     const items = session.line_items?.data || [];
     // La compra de prueba anterior al nuevo sistema no lleva la etiqueta.
     // La excepción se limita a la sesión original configurada en Vercel.
     const expectedLedger = session.metadata?.credit_ledger === 'test_v1';
-    const originalTestPurchase = session.metadata?.credit_ledger == null &&
+    const originalTestPurchase = packageCode === 'guionista' && session.metadata?.credit_ledger == null &&
       session.id === process.env.STRIPE_LEGACY_TEST_SESSION_ID;
 
     if (session.livemode || session.mode !== 'payment' || session.currency !== 'eur' ||
-        session.amount_total !== 990 || session.line_items?.has_more || items.length !== 1 ||
-        items[0].quantity !== 1 || items[0].price?.id !== STRIPE_PRICE_GUIONISTA ||
-        (!expectedLedger && !originalTestPurchase) || session.metadata?.package_code !== 'guionista' || session.metadata.user_id !== userId || !validUser) {
+        session.amount_total !== product.amount || session.line_items?.has_more || items.length !== 1 ||
+        items[0].quantity !== 1 || items[0].price?.id !== product.priceId ||
+        (!expectedLedger && !originalTestPurchase) || session.metadata.user_id !== userId || !validUser) {
       return res.status(200).json({ received: true });
     }
 
-    const credited = await rpc('glowup_credit_test_purchase', {
+    const credited = await rpc('glowup_credit_test_package', {
       p_user_id: userId,
-      p_stripe_session_id: session.id
+      p_stripe_session_id: session.id,
+      p_package_code: packageCode
     });
     if (typeof credited !== 'boolean') throw new Error('Unexpected credit RPC response');
     return res.status(200).json({ received: true, credited });
