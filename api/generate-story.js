@@ -1,5 +1,4 @@
 const reserveCredit = require('../lib/ai-credits');
-const { authUser } = require('../lib/supabase');
 
 // GlowUp Studio AI — Idea a video V9. CommonJS para Vercel.
 // Mantener ENABLE_PUBLIC_AI=false fuera de pruebas controladas.
@@ -59,10 +58,7 @@ function auditStory(story, words, minimum, maximum) {
 module.exports = async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   if (req.method !== 'POST') return respond(res,405,{error:'Método no permitido'});
-  const trial = process.env.VERCEL_ENV === 'preview' &&
-    process.env.VERCEL_GIT_COMMIT_REF === 'codex/creditos-stripe-pruebas' &&
-    Date.now() < Date.parse("2026-12-10T10:12:53.079Z");
-  if (!trial && process.env.ENABLE_PUBLIC_AI !== 'true') return respond(res,503,{error:'Generación desactivada. Activa temporalmente la IA solo para pruebas protegidas.'});
+  if (process.env.ENABLE_PUBLIC_AI !== 'true') return respond(res,503,{error:'Generación desactivada. Activa temporalmente la IA solo para pruebas protegidas.'});
   const apiKey=(process.env.CLAVE_API_DE_OPENAI || '').trim();
   if (!apiKey) return respond(res,503,{error:'Falta configurar CLAVE_API_DE_OPENAI en Vercel.'});
 
@@ -95,23 +91,6 @@ module.exports = async function handler(req,res) {
 7. PLAN OBLIGATORIO DE ESCENAS: ${sceneCount} escenas. Objetivo por escena: ${sceneTarget} palabras de voz en off (admisible ${sceneLower}-${sceneUpper}); total objetivo ${sceneTarget*sceneCount}. El encabezado NARRACIÓN: debe ir seguido de DOS párrafos desarrollados y diferentes antes de IMAGEN EN PANTALLA. Mantén los bloques de imagen más breves que la narración. Revisa la extensión de cada escena mentalmente antes de concluir. No reduzcas la longitud para ahorrar texto.\n8. Escribe todo en español. No incluyas código, instrucciones de API ni explicaciones técnicas. Prioriza la narración sobre los prompts si el espacio es limitado. Evita menciones anacrónicas y no inventes títulos de libros o citas. Elige una escena que cambie concretamente las circunstancias del protagonista, otra que revele un detalle histórico específico y un cierre que retome y resuelva el asunto inicial sin moralejas genéricas.`;
   const prompt=`IDEA: ${topic}\nFORMATO: ${format}\nMODALIDAD: ${mode}\nPLAN DE EXTENSIÓN POR ESCENA:\n${scenePlan}\nDURACIÓN SOLICITADA: ${duration} minutos\nESTILO: ${tone}\nEXTENSIÓN OBLIGATORIA DE NARRACIÓN: ${minimum}-${maximum} palabras (solo bloques NARRACIÓN); apunta a ${sceneTarget*sceneCount}. Narra lo suficiente para ese tiempo. Si el tema es histórico, delimita el periodo y marca claramente las recreaciones.`;
 
-  if (trial) {
-    if (topic !== "Un documental breve sobre el faro de Alejandría y cómo guiaba a los navegantes en la Antigüedad." || duration !== 3) {
-      return respond(res,503,{error:'Fuera de la prueba temporal de guiones.'});
-    }
-    try {
-      const user = await authUser(req);
-      if (!user?.email_confirmed_at) return respond(res,401,{error:'Inicia sesión con tu cuenta confirmada.'});
-      const model = await fetch('https://api.openai.com/v1/models/gpt-4o-mini', {
-        headers: { Authorization: 'Bearer ' + apiKey }, signal: AbortSignal.timeout(8000)
-      });
-      if (!model.ok) return respond(res,502,{error:'OpenAI rechazó la comprobación previa del modelo (HTTP ' + model.status + ').'});
-      const modelInfo = await model.json();
-      if (modelInfo.id !== 'gpt-4o-mini') return respond(res,502,{error:'OpenAI no confirmó gpt-4o-mini.'});
-    } catch {
-      return respond(res,502,{error:'No se pudo verificar el acceso a gpt-4o-mini.'});
-    }
-  }
   const refund = await reserveCredit(req, res);
   if (!refund) return;
   const controller=new AbortController();
