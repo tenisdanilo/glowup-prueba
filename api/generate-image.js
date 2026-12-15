@@ -3,7 +3,7 @@ const reserveCredit = require('../lib/ai-credits');
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({error:'Método no permitido'});
-  if (process.env.ENABLE_PUBLIC_AI !== 'true') return res.status(503).json({error:'Generación desactivada para evitar costes.'});
+  if (process.env.ENABLE_IMAGE_GENERATION !== 'true') return res.status(503).json({error:'Generación desactivada para evitar costes.'});
   const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
   if (!prompt || prompt.length > 1200) return res.status(400).json({error:'Escribe una descripción de 1 a 1200 caracteres.'});
   const originalKey = process.env.GEMINI_API_KEY || '';
