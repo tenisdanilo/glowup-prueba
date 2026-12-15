@@ -59,10 +59,7 @@ function auditStory(story, words, minimum, maximum, visual) {
 module.exports = async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
   if (req.method !== 'POST') return respond(res,405,{error:'Método no permitido'});
-    const visualPreviewTest = process.env.VERCEL_ENV === 'preview'
-    && process.env.VERCEL_GIT_COMMIT_REF === 'codex/creditos-stripe-pruebas'
-    && req.body?.creditKind === 'visual';
-  if (process.env.ENABLE_PUBLIC_AI !== 'true' && !visualPreviewTest) return respond(res,503,{error:'Generación desactivada. Activa temporalmente la IA solo para pruebas protegidas.'});
+      if (process.env.ENABLE_PUBLIC_AI !== 'true') return respond(res,503,{error:'Generación desactivada. Activa temporalmente la IA solo para pruebas protegidas.'});
   const apiKey=(process.env.CLAVE_API_DE_OPENAI || '').trim();
   if (!apiKey) return respond(res,503,{error:'Falta configurar CLAVE_API_DE_OPENAI en Vercel.'});
 
