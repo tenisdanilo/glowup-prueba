@@ -1,63 +1,90 @@
+const { randomUUID } = require('node:crypto');
 const reserveCredit = require('../lib/ai-credits');
 
+const model = 'gemini-2.5-flash-image';
+
 module.exports = async function handler(req, res) {
+  const requestId = randomUUID();
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') return res.status(405).json({error:'Método no permitido'});
-      if (process.env.ENABLE_IMAGE_GENERATION !== 'true') return res.status(503).json({error:'Generación desactivada para evitar costes.'});
-  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
-  if (!prompt || prompt.length > 1200) return res.status(400).json({error:'Escribe una descripción de 1 a 1200 caracteres.'});
-  const originalKey = process.env.GEMINI_API_KEY || '';
-  // Evita saltos de línea y espacios accidentales al copiar claves desde Word.
-  const key = originalKey.replace(/\s+/g, '');
-  if (!key) return res.status(503).json({error:'Falta GEMINI_API_KEY en la configuración.'});
-  if (!/^[\x21-\x7E]+$/.test(key)) {
-    console.error('Gemini configuration error: API key contains non-ASCII characters');
-    return res.status(503).json({error:'La clave de Gemini contiene caracteres no válidos. Revísala en Vercel.'});
+  res.setHeader('X-GlowUp-Request-Id', requestId);
+
+  function diagnose(event, status, geminiStatus) {
+    console.info('image_generation', { requestId, event, status, geminiStatus });
   }
-  const refund = await reserveCredit(req, res, 'image');
+
+  function reject(event, status, error, geminiStatus) {
+    diagnose(event, status, geminiStatus);
+    return res.status(status).json({ error });
+  }
+
+  if (req.method !== 'POST') {
+    return reject('method_not_allowed', 405, 'Método no permitido');
+  }
+
+  diagnose('request_received');
+  if (process.env.ENABLE_IMAGE_GENERATION !== 'true') {
+    return reject('generation_disabled', 503, 'Generación desactivada para evitar costes.');
+  }
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+  if (!prompt || prompt.length > 1200) {
+    return reject('invalid_prompt', 400, 'Escribe una descripción de 1 a 1200 caracteres.');
+  }
+
+  const key = (process.env.GEMINI_API_KEY || '').replace(/\s+/g, '');
+  if (!key) {
+    return reject('gemini_key_missing', 503, 'Falta GEMINI_API_KEY en la configuración.');
+  }
+  if (!/^[\x21-\x7E]+$/.test(key)) {
+    return reject('gemini_key_invalid', 503, 'La clave de Gemini contiene caracteres no válidos. Revísala en Vercel.');
+  }
+
+  const refund = await reserveCredit(req, res, 'image', diagnose);
   if (!refund) return;
-  const model = 'gemini-2.5-flash-image';
+  diagnose('credit_reserved');
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
+  let response;
+  let data;
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    diagnose('gemini_requested');
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
-      headers: {'Content-Type':'application/json', 'x-goog-api-key': key},
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{parts:[{text:prompt}]}],
-        generationConfig:{responseModalities:['IMAGE']}
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['IMAGE'] }
       }),
       signal: controller.signal
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const apiCode = String(data?.error?.status || 'unknown').slice(0,70);
-      console.error('Gemini API HTTP error', {status:response.status, apiCode});
-      await refund();
-      return res.status(502).json({error:`Gemini respondió HTTP ${response.status} (${apiCode}). Revisa modelo, permisos o cuota.`});
-    }
-    const inline = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData;
-    if (!inline) {
-      console.error('Gemini response has no image', {finishReason:data.candidates?.[0]?.finishReason || 'unknown'});
-      await refund();
-      return res.status(502).json({error:'Gemini respondió, pero no devolvió ninguna imagen.'});
-    }
-    const mime = inline.mimeType || 'image/png';
-    if (!['image/png','image/jpeg','image/webp'].includes(mime)) {
-      await refund();
-      return res.status(502).json({error:'Formato de imagen no compatible.'});
-    }
-    return res.status(200).json({image:`data:${mime};base64,${inline.data}`});
-  } catch(error) {
-    // Solo diagnóstico técnico; nunca registra la clave ni la petición completa.
-    console.error('Gemini network failure', {
-      name: String(error?.name || 'unknown').slice(0,50),
-      message: String(error?.message || 'unknown').slice(0,160),
-      causeCode: String(error?.cause?.code || 'none').slice(0,70)
-    });
+    if (response.ok) data = await response.json().catch(() => null);
+  } catch {
     await refund();
-    return res.status(502).json({error:'La conexión con Gemini falló. Consulta los registros de Vercel para ver el motivo técnico.'});
+    return reject(controller.signal.aborted ? 'gemini_timeout' : 'gemini_network_error', 502,
+      'La conexión con Gemini falló. Consulta los registros de Vercel para ver el motivo técnico.');
   } finally {
     clearTimeout(timeout);
   }
-}
+
+  if (!response.ok) {
+    await refund();
+    return reject('gemini_http_error', 502, `Gemini respondió HTTP ${response.status}. Revisa modelo, permisos o cuota.`,
+      response.status);
+  }
+
+  const inline = data?.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData;
+  if (typeof inline?.data !== 'string' || !inline.data.trim()) {
+    await refund();
+    return reject('gemini_no_image', 502, 'Gemini respondió, pero no devolvió ninguna imagen.');
+  }
+
+  const mime = inline.mimeType || 'image/png';
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) {
+    await refund();
+    return reject('gemini_unsupported_image', 502, 'Formato de imagen no compatible.');
+  }
+
+  diagnose('image_delivered', 200);
+  return res.status(200).json({ image: `data:${mime};base64,${inline.data}` });
+};
