@@ -1,7 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const reserveCredit = require('../lib/ai-credits');
 
-const model = 'gemini-2.5-flash-image';
+const model = 'gemini-3.1-flash-lite-image';
 
 module.exports = async function handler(req, res) {
   const requestId = randomUUID();
