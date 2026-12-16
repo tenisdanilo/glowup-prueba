@@ -141,9 +141,12 @@ async function generateImage(){
     const reference = requestId ? ` Referencia: ${requestId}.` : '';
     throw Error(`${data?.error || 'No se pudo generar la imagen.'} (HTTP ${r.status}).${reference}`);
   }
-  if(typeof data?.image!=='string'||!data.image.startsWith('data:image/'))throw Error('Imagen no válida');
-  const img=new Image();img.alt='Imagen generada con Gemini';img.src=data.image;
-  const a=document.createElement('a');a.href=data.image;a.download='glowup-gemini.png';a.textContent='Descargar imagen';a.style.display='inline-block';a.style.marginTop='12px';
+    const image = data?.image;
+  const mimeType = typeof image === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,/i.exec(image)?.[1].toLowerCase() : undefined;
+  if (!mimeType) throw Error('Imagen no válida');
+  const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mimeType];
+  const img=new Image();img.alt='Imagen generada con Gemini';img.src=image;
+  const a=document.createElement('a');a.href=image;a.download='glowup-gemini.'+extension;a.textContent='Descargar imagen';a.style.display='inline-block';a.style.marginTop='12px';
   out.replaceChildren(img,a);
  }catch(e){out.textContent='No se pudo generar la imagen: '+e.message}
  finally{btn.disabled=false;btn.textContent='Generar imagen →'}
