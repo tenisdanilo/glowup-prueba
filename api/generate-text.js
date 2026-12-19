@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
       await refund();
       return res.status(502).json({error:'OpenAI no devolvió texto.'});
     }
-    return res.status(200).json({text});
+    return await refund.deliver({text});
   } catch(error) {
     console.error('OpenAI request failed', error.name);
     await refund();

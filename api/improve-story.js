@@ -75,7 +75,7 @@ Omite los bloques visuales y conserva las escenas. Mejora sin insertar prosa vac
     if(after<minimum||after>maximum)problems.push(`Duración fuera del objetivo: ${after} palabras; intervalo ${minimum}-${maximum}.`);
     if(/campanas? de (?:la )?iglesia|iglesia medieval/i.test(output)&&/roma.*siglo i/i.test(output))problems.push('Posible anacronismo: revisar referencias a iglesias en la Roma del siglo I.');
     const base=stripAudit(output);
-    return send(res,200,{story:`${base}\n\n---\nCONTROL DE REVISIÓN: ${after} palabras de narración; antes ${before}.\n${problems.length?'ADVERTENCIAS (revisar):\n- '+problems.join('\n- ')+'\n':''}Nota: esta mejora NO verifica los hechos históricos ni las referencias. Revísalos antes de publicar.`,quality:{words:after,previousWords:before,minimum,maximum,issues:problems}});
+    return await refund.deliver({story:`${base}\n\n---\nCONTROL DE REVISIÓN: ${after} palabras de narración; antes ${before}.\n${problems.length?'ADVERTENCIAS (revisar):\n- '+problems.join('\n- ')+'\n':''}Nota: esta mejora NO verifica los hechos históricos ni las referencias. Revísalos antes de publicar.`,quality:{words:after,previousWords:before,minimum,maximum,issues:problems}});
   }catch(err){
     console.error('Improve network',err?.name);
     await refund();

@@ -146,7 +146,7 @@ module.exports = async function handler(req,res) {
     if(sceneWordCounts.length!==sceneCount) checks.push(`Se esperaban ${sceneCount} escenas y se encontraron ${sceneWordCounts.length}.`);
     const audit=checks.length ? `CONTROL DE CALIDAD (revisión necesaria):\n- ${checks.join('\n- ')}` : 'CONTROL DE CALIDAD: estructura y extensión superan las comprobaciones automáticas.';
     const result=`${story.trim()}\n\n---\n${footer}\n\n${audit}\nNota: Estas comprobaciones no certifican la exactitud histórica ni la calidad literaria; contrasta el contenido con fuentes fiables antes de publicar.`;
-    return respond(res,200,{story:result,quality:{words,minimum,maximum,mode,scenesExpected:sceneCount,issues:checks}});
+    return await refund.deliver({story:result,quality:{words,minimum,maximum,mode,scenesExpected:sceneCount,issues:checks}});
   } catch(error) {
     console.error('Story connection failed',{type:error?.name||'unknown'});
     await refund();

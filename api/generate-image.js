@@ -85,6 +85,5 @@ module.exports = async function handler(req, res) {
     return reject('gemini_unsupported_image', 502, 'Formato de imagen no compatible.');
   }
 
-  diagnose('image_delivered', 200);
-  return res.status(200).json({ image: `data:${mime};base64,${inline.data}` });
+  return await refund.deliver({ image: `data:${mime};base64,${inline.data}` });
 };

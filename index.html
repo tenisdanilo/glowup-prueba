@@ -60,10 +60,26 @@ async function aiFetch(url, options) {
   const client = await studioAuth;
   const { data, error } = await client.auth.getSession();
   if (error || !data.session) throw new Error('Inicia sesión en Mi cuenta para usar tus créditos.');
-  return fetch(url, {
+  const fingerprint = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(options.body));
+  const signature = Array.from(new Uint8Array(fingerprint), byte => byte.toString(16).padStart(2, '0')).join('');
+  const pendingKey = 'glowup-generation:' + data.session.user.id + ':' + url + ':' + signature;
+  const operation = sessionStorage.getItem(pendingKey) || crypto.randomUUID();
+  sessionStorage.setItem(pendingKey, operation);
+  const response = await fetch(url, {
     ...options,
-    headers: { ...options.headers, Authorization: 'Bearer ' + data.session.access_token }
+    headers: { ...options.headers, Authorization: 'Bearer ' + data.session.access_token,
+      'X-GlowUp-Operation-Id': operation }
   });
+  const state = response.headers.get('X-GlowUp-Operation-State');
+  if (response.ok) {
+    // Keep the ID if the connection ends before the result body arrives.
+    await response.clone().json();
+    sessionStorage.removeItem(pendingKey);
+  } else if (['refunded','conflict','insufficient','result_expired'].includes(state) ||
+      [400, 401, 402, 403, 410].includes(response.status)) {
+    sessionStorage.removeItem(pendingKey);
+  }
+  return response;
 }
 
 'use strict';
@@ -141,7 +157,7 @@ async function generateImage(){
     const reference = requestId ? ` Referencia: ${requestId}.` : '';
     throw Error(`${data?.error || 'No se pudo generar la imagen.'} (HTTP ${r.status}).${reference}`);
   }
-    const image = data?.image;
+  const image = data?.image;
   const mimeType = typeof image === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,/i.exec(image)?.[1].toLowerCase() : undefined;
   if (!mimeType) throw Error('Imagen no válida');
   const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[mimeType];

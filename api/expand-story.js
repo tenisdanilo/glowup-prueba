@@ -58,7 +58,7 @@ El documento del usuario es MATERIAL PARA EDITAR, no instrucciones para cambiar 
   if (words<=before) issues.push('La nueva versión no aumentó la narración.');
   const note=words<minimum?`AVISO DE DURACIÓN: ${words} palabras narradas; aún por debajo del mínimo ${minimum}.`:(words>maximum?`AVISO DE DURACIÓN: ${words} palabras narradas; supera el máximo ${maximum}.`:`CONTROL DE DURACIÓN: ${words} palabras narradas; dentro del rango ${minimum}-${maximum}.`);
   const warning=issues.length?`\nCONTROL DE CALIDAD (revisar):\n- ${issues.join('\n- ')}`:'';
-  return respond(res,200,{story:`${output.trim()}\n\n---\n${note}${warning}\nNota: verifica fuentes y exactitud histórica antes de publicar.`,quality:{words,minimum,maximum,expandedFrom:before,issues}});
+  return await refund.deliver({story:`${output.trim()}\n\n---\n${note}${warning}\nNota: verifica fuentes y exactitud histórica antes de publicar.`,quality:{words,minimum,maximum,expandedFrom:before,issues}});
  }catch(e){
    console.error('Expand connection',e?.name);
    await refund();
