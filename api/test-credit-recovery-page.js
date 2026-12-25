@@ -2,7 +2,7 @@ const { randomBytes } = require('node:crypto');
 const runRecoveryTest = require('./test-credit-recovery');
 
 const previewOrigin = 'https://glowup-prueba-git-codex-creditos-stripe-pruebas-content-flow5.vercel.app';
-const testUserId = 'fc55c09c-1b4e-4dc9-9148-8c5683f0d159';
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -11,7 +11,7 @@ module.exports = async function handler(req, res) {
 
   const { VERCEL_ENV, VERCEL_GIT_COMMIT_REF, GLOWUP_HTTP_TEST_USER_ID, GLOWUP_HTTP_TEST_SECRET, SUPABASE_URL } = process.env;
   if (VERCEL_ENV !== 'preview' || VERCEL_GIT_COMMIT_REF !== 'codex/creditos-stripe-pruebas' ||
-      GLOWUP_HTTP_TEST_USER_ID !== testUserId || !/^[0-9a-f]{64}$/.test(GLOWUP_HTTP_TEST_SECRET || '')) {
+      !uuid.test(GLOWUP_HTTP_TEST_USER_ID || '') || !/^[0-9a-f]{64}$/.test(GLOWUP_HTTP_TEST_SECRET || '')) {
     return res.status(404).json({ error: 'Ruta no disponible.' });
   }
 
