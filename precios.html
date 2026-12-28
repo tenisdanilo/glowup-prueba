@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<header><a class="logo" href="/">GlowUp <span>Studio AI</span></a><a class="back" href="/">Volver a GlowUp</a></header>
+<header><a class="logo" href="/">GlowUp <span>Studio AI</span></a><nav aria-label="Navegación principal"><a class="back" href="/">Volver a GlowUp</a> · <a class="back" href="/cuenta.html">Mi cuenta</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">Próximamente · Paquetes de lanzamiento</div><h1>Tu próxima idea, <em>lista para crear.</em></h1><p>Escribe guiones para vídeos y prepara sus imágenes en un mismo espacio. Compra créditos cuando los necesites, sin suscripción.</p><div class="note">Vista previa comercial: todavía no se aceptan pagos ni se activan créditos.</div></section>
 <section class="plans" aria-label="Planes propuestos">
@@ -41,6 +41,7 @@ for (const paquete of document.querySelectorAll('[data-package]')) {
     'color:white;font-weight:700;cursor:pointer';
 
   const mensaje = document.createElement('p');
+  mensaje.setAttribute('role', 'status');
   mensaje.style.cssText =
     'font-size:13px;margin-top:12px';
 
@@ -75,8 +76,10 @@ for (const paquete of document.querySelectorAll('[data-package]')) {
       if (error) throw error;
 
       if (!data.session) {
-        mensaje.textContent =
-          'Inicia sesión en Mi cuenta para comprar.';
+        const acceso = document.createElement('a');
+        acceso.href = '/cuenta.html';
+        acceso.textContent = 'Iniciar sesión en Mi cuenta';
+        mensaje.replaceChildren(acceso, ' para comprar.');
         return;
       }
 
